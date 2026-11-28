@@ -61,4 +61,5 @@ The application will be available at http://localhost:8080
 
 ## Table of Contents
 * [Components](docs/COMPONENTS.md)
+* [Application Use Cases](docs/use-cases/app-use-cases.md)
 * [Testing Methods](docs/TESTING.md)
