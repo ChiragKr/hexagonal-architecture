@@ -50,3 +50,4 @@ sequenceDiagram
 
 Notes:
 - A failed send is **not** an error to the caller: REST still returns `200 OK` with `Receipt.success = false`.
+- `FAILURE` deliveries are the input for the [retry use case](retry-notification.md).
