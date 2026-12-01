@@ -1,4 +1,4 @@
-## QueueNotificationService
+# QueueNotificationService
 
 `QueueNotificationService.queue(notification)` only delegates to `QueueNotificationPort.enqueue`. `KafkaQueueAdapter` publishes to the `notifications` topic fire-and-forget (the `KafkaTemplate.send` future is not awaited), so `202 Accepted` means "handed to the Kafka producer", not "delivered".
 

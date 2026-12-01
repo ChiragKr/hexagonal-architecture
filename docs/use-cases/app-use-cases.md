@@ -1,7 +1,7 @@
 # Application Use Cases
 
-| Use case | Implementation | Triggered by |
+| Use case | Implementation | Document |
 |----------|----------------|--------------|
-| `SendNotificationUseCase` | [SendNotificationService](send-notification.md) | REST `POST /api/notifications/send`, Kafka topic `notifications` |
-| `QueueNotificationUseCase` | [QueueNotificationService](queue-notification.md) | REST `POST /api/notifications/queue` |
-| `RetryNotificationUseCase` | [RetryNotificationService](retry-notification.md) | `RetryNotificationScheduler` (`@Scheduled`) |
+| `SendNotificationUseCase` | `SendNotificationService` | [send-notification.md](send-notification.md#sendnotificationservice)  |
+| `QueueNotificationUseCase` | `QueueNotificationService` | [queue-notification.md](queue-notification.md#queuenotificationservice)  |
+| `RetryNotificationUseCase` | `RetryNotificationService` | [retry-notification.md](retry-notification.md#retrynotificationservice) |

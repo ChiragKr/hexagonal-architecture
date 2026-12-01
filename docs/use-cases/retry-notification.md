@@ -1,24 +1,10 @@
-## RetryNotificationService
+# RetryNotificationService
 
 `RetryNotificationScheduler` triggers `RetryNotificationService.retryFailedDeliveries()` using a fixed delay (default interval `PT1M`, initial delay `PT30S`), so runs never overlap within one instance.
 Across instances, exclusivity comes from `claimFailedDeliveries`: a claim token and lease (default `PT5M`) are written to the delivery documents, and only documents still `FAILURE` and unclaimed (or with an expired lease) are claimed.
 See [3.3 Multi-instance safety: claiming failed deliveries](#33-multi-instance-safety-claiming-failed-deliveries) for more details.
 
-### Components
-
-
-| Role| Component | Module / package |
-|---|---|---|
-| Domain model | Delivery, DeliveryStatus, RetrySummary | domain · domain.model |
-| Driving adapter | RetryNotificationScheduler | adapters/inbound/scheduler · adapters.inbound.scheduler |
-| Inbound port | RetryNotificationUseCase | ports · ports.in |
-| Core | RetryNotificationService | application · application |
-| Outbound port | DeliveryRepository, DeadLetterPort | ports · ports.out |
-| Driven adapter | MongoDeliveryRepository + MongoDeliveryEntity | adapters/outbound/mongo · adapters.outbound.mongo |
-| Driven adapter | KafkaDeadLetterAdapter | adapters/outbound/kafka · adapters.outbound.kafka |
-| Composition root | UseCaseConfig, AdapterConfig | bootstrap · configuration |
-
-### Configuration
+## Configuration
 
 New properties in `application.yaml` (all have defaults):
 
@@ -32,7 +18,7 @@ New properties in `application.yaml` (all have defaults):
 | `notification.retry.dlq-topic` | `notification.dlq` | Kafka dead letter topic name |
 | `notification.retry.dlq-send-timeout` | `PT10S` | Broker acknowledgement timeout |
 
-### 3.1 Run overview and claim
+## 3.1 Run overview and claim
 
 ```mermaid
 sequenceDiagram
@@ -64,7 +50,7 @@ sequenceDiagram
     Note over Sched: Logs the summary only if claimed > 0, RuntimeException is logged and swallowed
 ```
 
-### 3.2 Processing a single claimed delivery
+## 3.2 Processing a single claimed delivery
 
 ```mermaid
 sequenceDiagram
@@ -129,7 +115,7 @@ Notes:
 > [!IMPORTANT]
 > Delivery is at-least-once: if an instance crashes after sending but before recording the result, the lease expires and another instance may send again; the DLQ may likewise receive a duplicate. The lease must be longer than the worst-case duration of a 50-item batch (50 × HTTP timeout of WebNotificationSender).
 
-### 3.3 Multi-instance safety: claiming failed deliveries
+## 3.3 Multi-instance safety: claiming failed deliveries
 
 Several application instances run the same scheduler. MongoDeliveryRepository guarantees each failed delivery is processed by one instance at a time using a lease stored on the document — no extra lock library is needed.
 

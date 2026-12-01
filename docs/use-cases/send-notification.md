@@ -1,4 +1,4 @@
-## SendNotificationService
+# SendNotificationService
 
 `SendNotificationService.send(notification)` persists a `PENDING` delivery, sends the notification, then records the final status.
 `WebNotificationSender` never throws: any exception or non-200 response becomes a `Receipt(false, ...)`, so `send` always returns a receipt and a failed send is recorded as `FAILURE` (picked up later by the retry use case).
