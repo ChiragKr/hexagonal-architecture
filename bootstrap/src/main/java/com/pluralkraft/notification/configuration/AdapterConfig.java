@@ -4,6 +4,7 @@ import java.time.Duration;
 
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -15,6 +16,7 @@ import com.pluralkraft.notification.adapters.inbound.kafka.KafkaNotificationCons
 import com.pluralkraft.notification.adapters.inbound.scheduler.RetryNotificationScheduler;
 import com.pluralkraft.notification.adapters.outbound.kafka.KafkaDeadLetterAdapter;
 import com.pluralkraft.notification.adapters.outbound.kafka.KafkaQueueAdapter;
+import com.pluralkraft.notification.adapters.outbound.micrometer.MicrometerNotificationMetrics;
 import com.pluralkraft.notification.adapters.outbound.mongo.MongoDeliveryRepository;
 import com.pluralkraft.notification.adapters.outbound.web.WebNotificationSender;
 import com.pluralkraft.notification.domain.model.Notification;
@@ -22,8 +24,11 @@ import com.pluralkraft.notification.ports.in.RetryNotificationUseCase;
 import com.pluralkraft.notification.ports.in.SendNotificationUseCase;
 import com.pluralkraft.notification.ports.out.DeadLetterPort;
 import com.pluralkraft.notification.ports.out.DeliveryRepository;
+import com.pluralkraft.notification.ports.out.NotificationMetrics;
 import com.pluralkraft.notification.ports.out.NotificationSender;
 import com.pluralkraft.notification.ports.out.QueueNotificationPort;
+
+import io.micrometer.core.instrument.MeterRegistry;
 
 /**
  * Configuration class for notification adapters.
@@ -81,14 +86,29 @@ public class AdapterConfig {
      * Creates and configures a web-based notification sender bean.
      * This bean makes POST requests to a configurable endpoint at /ping path.
      *
+     * The RestTemplate is built from Boot's builder so outbound calls emit {@code http.client.requests}.
+     *
+     * @param restTemplateBuilder the auto-configured, observation-instrumented builder
      * @param webEndpointUrl the base URL to send notifications to
      * @return a configured NotificationSender instance that sends notifications via HTTP POST
      */
     @Bean
     NotificationSender webNotificationSender(
+        RestTemplateBuilder restTemplateBuilder,
         @Value("${notification.web.endpoint:http://localhost:8080}") String webEndpointUrl
     ) {
-        return new WebNotificationSender(webEndpointUrl);
+        return new WebNotificationSender(restTemplateBuilder.build(), webEndpointUrl);
+    }
+
+    /**
+     * Creates the Micrometer-based domain metrics adapter.
+     *
+     * @param meterRegistry the auto-configured meter registry
+     * @return a NotificationMetrics implementation backed by Micrometer counters
+     */
+    @Bean
+    NotificationMetrics notificationMetrics(MeterRegistry meterRegistry) {
+        return new MicrometerNotificationMetrics(meterRegistry);
     }
 
     /**

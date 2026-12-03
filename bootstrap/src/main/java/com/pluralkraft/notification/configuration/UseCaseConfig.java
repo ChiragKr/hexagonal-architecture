@@ -18,6 +18,7 @@ import com.pluralkraft.notification.ports.in.RetryNotificationUseCase;
 import com.pluralkraft.notification.ports.in.SendNotificationUseCase;
 import com.pluralkraft.notification.ports.out.DeadLetterPort;
 import com.pluralkraft.notification.ports.out.DeliveryRepository;
+import com.pluralkraft.notification.ports.out.NotificationMetrics;
 import com.pluralkraft.notification.ports.out.NotificationSender;
 import com.pluralkraft.notification.ports.out.QueueNotificationPort;
 
@@ -35,15 +36,17 @@ public class UseCaseConfig {
      *
      * @param deliveryRepository the repository for persisting delivery records
      * @param notificationSender the sender for actually delivering notifications
+     * @param notificationMetrics the port used to record domain metrics
      * @return A SendNotificationUseCase implementation that sends notifications
      *         and persists delivery information
      */
     @Bean
     SendNotificationUseCase sendNotificationUseCase(
         DeliveryRepository deliveryRepository,
-        NotificationSender notificationSender
+        NotificationSender notificationSender,
+        NotificationMetrics notificationMetrics
     ) {
-        return new SendNotificationService(deliveryRepository, notificationSender);
+        return new SendNotificationService(deliveryRepository, notificationSender, notificationMetrics);
     }
 
     /**
@@ -52,12 +55,16 @@ public class UseCaseConfig {
      * by delegating to the provided QueueNotificationPort implementation.
      *
      * @param queue The QueueNotificationPort dependency for queue operations
+     * @param notificationMetrics the port used to record domain metrics
      * @return A QueueNotificationUseCase implementation that processes notifications
      *         through the provided queue port
      */
     @Bean
-    QueueNotificationUseCase queueNotificationUseCase(QueueNotificationPort queue) {
-        return new QueueNotificationService(queue);
+    QueueNotificationUseCase queueNotificationUseCase(
+        QueueNotificationPort queue,
+        NotificationMetrics notificationMetrics
+    ) {
+        return new QueueNotificationService(queue, notificationMetrics);
     }
 
     /**
@@ -66,6 +73,7 @@ public class UseCaseConfig {
      * @param deliveryRepository the repository used to claim and update deliveries
      * @param notificationSender the sender used to re-send notifications
      * @param deadLetterPort the port used to publish notifications that exhausted their retries
+     * @param notificationMetrics the port used to record domain metrics
      * @param batchSize maximum number of deliveries claimed per run
      * @param maxRetries maximum number of retries before dead-lettering
      * @param lease how long a claim is held before other instances may re-claim it
@@ -76,11 +84,13 @@ public class UseCaseConfig {
         DeliveryRepository deliveryRepository,
         NotificationSender notificationSender,
         DeadLetterPort deadLetterPort,
+        NotificationMetrics notificationMetrics,
         @Value("${notification.retry.batch-size:50}") int batchSize,
         @Value("${notification.retry.max-retries:3}") int maxRetries,
         @Value("${notification.retry.lease:PT5M}") Duration lease
     ) {
         return new RetryNotificationService(
-            deliveryRepository, notificationSender, deadLetterPort, batchSize, maxRetries, lease);
+            deliveryRepository, notificationSender, deadLetterPort, notificationMetrics,
+            batchSize, maxRetries, lease);
     }
 }
