@@ -18,6 +18,11 @@ spring:
       properties:
         '[spring.json.trusted.packages]': "com.pluralkraft.notification.domain.model"
         '[spring.json.value.default.type]': "com.pluralkraft.notification.domain.model.Notification"
+    # Emit spring.kafka.listener / spring.kafka.template timers
+    listener:
+      observation-enabled: true
+    template:
+      observation-enabled: true
 
   mongodb:
     host: mongo
@@ -26,6 +31,24 @@ spring:
     password: password
     database: notification
     authentication-database: admin
+
+management:
+  server:
+    # Keep actuator endpoints off the public API port
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Publish histogram buckets so latency percentiles can be aggregated across instances
+      percentiles-histogram:
+        '[http.server.requests]': true
+        '[http.client.requests]': true
+        '[mongodb.driver.commands]': true
 
 notification:
   web:
