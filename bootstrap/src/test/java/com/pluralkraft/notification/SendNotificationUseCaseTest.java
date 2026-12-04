@@ -18,12 +18,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import com.pluralkraft.notification.adapters.outbound.micrometer.MicrometerNotificationMetrics;
 import com.pluralkraft.notification.domain.model.Delivery;
 import com.pluralkraft.notification.domain.model.DeliveryStatus;
 import com.pluralkraft.notification.domain.model.Notification;
 import com.pluralkraft.notification.domain.model.Receipt;
 import com.pluralkraft.notification.ports.out.DeliveryRepository;
 import com.pluralkraft.notification.ports.out.NotificationSender;
+
+import io.micrometer.core.instrument.MeterRegistry;
 
 @AutoConfigureRestTestClient
 class SendNotificationUseCaseTest extends NotificationApplicationTests {
@@ -39,6 +42,56 @@ class SendNotificationUseCaseTest extends NotificationApplicationTests {
 
     @MockitoBean
     private NotificationSender notificationSender;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    @Test
+    void successfulSendIsCountedAsInitialSuccess() {
+        when(notificationSender.send(any(Notification.class))).thenReturn(new Receipt(true, "SUCCESS"));
+        double successBefore = initialDeliveries("success");
+        double failureBefore = initialDeliveries("failure");
+
+        postSend().expectStatus().isOk();
+
+        assertEquals(successBefore + 1, initialDeliveries("success"));
+        assertEquals(failureBefore, initialDeliveries("failure"));
+    }
+
+    @Test
+    void failedReceiptIsCountedAsInitialFailure() {
+        when(notificationSender.send(any(Notification.class))).thenReturn(new Receipt(false, "FAILED"));
+        double successBefore = initialDeliveries("success");
+        double failureBefore = initialDeliveries("failure");
+
+        postSend().expectStatus().isOk();
+
+        assertEquals(failureBefore + 1, initialDeliveries("failure"));
+        assertEquals(successBefore, initialDeliveries("success"));
+    }
+
+    @Test
+    void senderExceptionIsCountedAsInitialFailureAndPropagated() {
+        when(notificationSender.send(any(Notification.class))).thenThrow(new IllegalStateException("down"));
+        double failureBefore = initialDeliveries("failure");
+
+        postSend().expectStatus().is5xxServerError();
+
+        assertEquals(failureBefore + 1, initialDeliveries("failure"));
+    }
+
+    private RestTestClient.ResponseSpec postSend() {
+        return restTemplate.post()
+            .uri("/api/notifications/send")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(new Notification(UUID.randomUUID().toString(), "metrics-test"))
+            .exchange();
+    }
+
+    private double initialDeliveries(String outcome) {
+        return meterRegistry.get(MicrometerNotificationMetrics.DELIVERIES)
+            .tag("attempt", "initial").tag("outcome", outcome).counter().count();
+    }
 
     /**
      * Tests the Send Notification use case - immediate delivery through REST endpoint.

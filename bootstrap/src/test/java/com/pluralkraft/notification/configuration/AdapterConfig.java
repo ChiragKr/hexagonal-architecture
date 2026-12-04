@@ -7,12 +7,16 @@ import org.springframework.kafka.core.KafkaTemplate;
 import com.pluralkraft.notification.InMemoryDeliveryRepository;
 import com.pluralkraft.notification.adapters.inbound.kafka.KafkaNotificationConsumer;
 import com.pluralkraft.notification.adapters.outbound.kafka.KafkaQueueAdapter;
+import com.pluralkraft.notification.adapters.outbound.micrometer.MicrometerNotificationMetrics;
 import com.pluralkraft.notification.domain.model.Notification;
 import com.pluralkraft.notification.domain.model.Receipt;
 import com.pluralkraft.notification.ports.in.SendNotificationUseCase;
 import com.pluralkraft.notification.ports.out.DeliveryRepository;
+import com.pluralkraft.notification.ports.out.NotificationMetrics;
 import com.pluralkraft.notification.ports.out.NotificationSender;
 import com.pluralkraft.notification.ports.out.QueueNotificationPort;
+
+import io.micrometer.core.instrument.MeterRegistry;
 
 /**
  * Configuration class for notification adapters.
@@ -54,6 +58,11 @@ public class AdapterConfig {
     @Bean
     DeliveryRepository deliveryRepository() {
         return new InMemoryDeliveryRepository();
+    }
+
+    @Bean
+    NotificationMetrics notificationMetrics(MeterRegistry meterRegistry) {
+        return new MicrometerNotificationMetrics(meterRegistry);
     }
 
     /**
