@@ -7,8 +7,8 @@ WORKDIR /app
 # Copy application binaries
 COPY target/bootstrap-*.jar app.jar
 
-# Expose port 8080 (default Spring Boot port)
-EXPOSE 8080
+# Expose port 8080 (application) and 8081 (actuator / metrics)
+EXPOSE 8080 8081
 
 # Create a non-root user for security
 RUN addgroup --system spring && \

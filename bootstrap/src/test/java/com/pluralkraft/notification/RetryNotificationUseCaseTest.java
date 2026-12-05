@@ -18,6 +18,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.pluralkraft.notification.adapters.outbound.micrometer.MicrometerNotificationMetrics;
 import com.pluralkraft.notification.application.RetryNotificationService;
 import com.pluralkraft.notification.domain.model.Delivery;
 import com.pluralkraft.notification.domain.model.DeliveryStatus;
@@ -26,6 +27,8 @@ import com.pluralkraft.notification.domain.model.Receipt;
 import com.pluralkraft.notification.domain.model.RetrySummary;
 import com.pluralkraft.notification.ports.in.RetryNotificationUseCase;
 import com.pluralkraft.notification.ports.out.DeadLetterPort;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 /**
  * Tests the Retry Notification use case against the in-memory repository.
@@ -41,6 +44,7 @@ class RetryNotificationUseCaseTest {
     private CapturingDeadLetterPort deadLetterPort;
     private Function<Notification, Receipt> senderBehaviour;
     private List<Notification> sent;
+    private SimpleMeterRegistry meterRegistry;
     private RetryNotificationUseCase useCase;
 
     @BeforeEach
@@ -49,6 +53,7 @@ class RetryNotificationUseCaseTest {
         deadLetterPort = new CapturingDeadLetterPort();
         sent = new ArrayList<>();
         senderBehaviour = n -> new Receipt(false, "FAILED");
+        meterRegistry = new SimpleMeterRegistry();
         useCase = new RetryNotificationService(
             repository,
             notification -> {
@@ -56,6 +61,7 @@ class RetryNotificationUseCaseTest {
                 return senderBehaviour.apply(notification);
             },
             deadLetterPort,
+            new MicrometerNotificationMetrics(meterRegistry),
             BATCH_SIZE,
             MAX_RETRIES,
             LEASE
@@ -75,6 +81,10 @@ class RetryNotificationUseCaseTest {
         assertEquals(DeliveryStatus.SUCCESS, updated.status());
         assertEquals(1, updated.retryCount());
         assertFalse(repository.isClaimed(failed.id()));
+
+        assertEquals(1, counter(MicrometerNotificationMetrics.RETRY_CLAIMED));
+        assertEquals(1, retryDeliveries("success"));
+        assertEquals(0, retryDeliveries("failure"));
     }
 
     @Test
@@ -99,6 +109,11 @@ class RetryNotificationUseCaseTest {
         // Dead-lettered deliveries are never picked up again.
         assertEquals(new RetrySummary(0, 0, 0, 0), useCase.retryFailedDeliveries());
         assertEquals(MAX_RETRIES, sent.size());
+
+        assertEquals(MAX_RETRIES, retryDeliveries("failure"));
+        assertEquals(MAX_RETRIES, counter(MicrometerNotificationMetrics.RETRY_CLAIMED));
+        assertEquals(1, deadLetter("published"));
+        assertEquals(0, deadLetter("failed"));
     }
 
     @Test
@@ -114,6 +129,7 @@ class RetryNotificationUseCaseTest {
         assertEquals(DeliveryStatus.FAILURE, repository.getDelivery(failed.id()).status());
         assertEquals(1, repository.getDelivery(failed.id()).retryCount());
         assertFalse(repository.isClaimed(failed.id()));
+        assertEquals(1, retryDeliveries("failure"));
     }
 
     @Test
@@ -136,6 +152,27 @@ class RetryNotificationUseCaseTest {
         assertEquals(1, sent.size(), "notification must not be re-sent once retries are exhausted");
         assertEquals(DeliveryStatus.DEAD_LETTERED, repository.getDelivery(exhausted.id()).status());
         assertEquals(1, deadLetterPort.published.size());
+
+        assertEquals(1, deadLetter("failed"));
+        assertEquals(1, deadLetter("published"));
+        assertEquals(1, retryDeliveries("failure"), "only the single real send attempt is counted");
+    }
+
+    @Test
+    void claimExpiringDuringRetryIsCountedAsLost() {
+        Delivery failed = saveFailed("payload");
+        senderBehaviour = n -> {
+            // Simulate a slow send: the lease expires and another instance takes over the delivery.
+            repository.setClock(Clock.fixed(NOW.plus(LEASE).plusSeconds(1), ZoneOffset.UTC));
+            repository.claimFailedDeliveries(BATCH_SIZE, "other-instance", LEASE);
+            return new Receipt(true, "SUCCESS");
+        };
+
+        useCase.retryFailedDeliveries();
+
+        assertEquals(1, counter(MicrometerNotificationMetrics.RETRY_CLAIM_LOST));
+        assertEquals(DeliveryStatus.FAILURE, repository.getDelivery(failed.id()).status(),
+            "the stale owner must not overwrite the delivery");
     }
 
     @Test
@@ -191,6 +228,20 @@ class RetryNotificationUseCaseTest {
         // The original (stale) owner can no longer overwrite the result.
         assertFalse(repository.completeRetryAttempt(failed.id(), "crashed-instance", DeliveryStatus.FAILURE, 1));
         assertEquals(DeliveryStatus.SUCCESS, repository.getDelivery(failed.id()).status());
+    }
+
+    private double counter(String name) {
+        return meterRegistry.get(name).counter().count();
+    }
+
+    private double retryDeliveries(String outcome) {
+        return meterRegistry.get(MicrometerNotificationMetrics.DELIVERIES)
+            .tag("attempt", "retry").tag("outcome", outcome).counter().count();
+    }
+
+    private double deadLetter(String result) {
+        return meterRegistry.get(MicrometerNotificationMetrics.DEAD_LETTER)
+            .tag("result", result).counter().count();
     }
 
     private Delivery saveFailed(String payload) {

@@ -2,6 +2,7 @@ package com.pluralkraft.notification.application;
 
 import com.pluralkraft.notification.domain.model.Notification;
 import com.pluralkraft.notification.ports.in.QueueNotificationUseCase;
+import com.pluralkraft.notification.ports.out.NotificationMetrics;
 import com.pluralkraft.notification.ports.out.QueueNotificationPort;
 
 /**
@@ -17,12 +18,23 @@ public class QueueNotificationService implements QueueNotificationUseCase {
     private final QueueNotificationPort queue;
 
     /**
+     * The port used to record domain metrics.
+     */
+    private final NotificationMetrics metrics;
+
+    /**
      * Constructs a new QueueNotificationService with the specified queue notification port.
      *
      * @param queue the queue notification port to use for enqueueing notifications
+     * @param metrics the port used to record domain metrics
+     * @throws IllegalArgumentException if any dependency is null
      */
-    public QueueNotificationService(QueueNotificationPort queue) {
+    public QueueNotificationService(QueueNotificationPort queue, NotificationMetrics metrics) {
+        if (queue == null || metrics == null) {
+            throw new IllegalArgumentException("Dependencies must not be null");
+        }
         this.queue = queue;
+        this.metrics = metrics;
     }
 
     /**
@@ -34,5 +46,6 @@ public class QueueNotificationService implements QueueNotificationUseCase {
     @Override
     public void queue(Notification notification) {
         queue.enqueue(notification);
+        metrics.notificationQueued();
     }
 }

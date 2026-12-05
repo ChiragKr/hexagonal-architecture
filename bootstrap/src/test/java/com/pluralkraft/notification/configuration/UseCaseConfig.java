@@ -12,6 +12,7 @@ import com.pluralkraft.notification.application.SendNotificationService;
 import com.pluralkraft.notification.ports.in.QueueNotificationUseCase;
 import com.pluralkraft.notification.ports.in.SendNotificationUseCase;
 import com.pluralkraft.notification.ports.out.DeliveryRepository;
+import com.pluralkraft.notification.ports.out.NotificationMetrics;
 import com.pluralkraft.notification.ports.out.NotificationSender;
 import com.pluralkraft.notification.ports.out.QueueNotificationPort;
 
@@ -35,9 +36,10 @@ public class UseCaseConfig {
     @Bean
     SendNotificationUseCase sendNotificationUseCase(
         DeliveryRepository deliveryRepository,
-        NotificationSender notificationSender
+        NotificationSender notificationSender,
+        NotificationMetrics notificationMetrics
     ) {
-        return new SendNotificationService(deliveryRepository, notificationSender);
+        return new SendNotificationService(deliveryRepository, notificationSender, notificationMetrics);
     }
 
     /**
@@ -50,7 +52,10 @@ public class UseCaseConfig {
      *         through the provided queue port
      */
     @Bean
-    QueueNotificationUseCase queueNotificationUseCase(QueueNotificationPort queue) {
-        return new QueueNotificationService(queue);
+    QueueNotificationUseCase queueNotificationUseCase(
+        QueueNotificationPort queue,
+        NotificationMetrics notificationMetrics
+    ) {
+        return new QueueNotificationService(queue, notificationMetrics);
     }
 }

@@ -18,6 +18,7 @@
 
     <modules>
         <module>kafka</module>
+        <module>micrometer</module>
         <module>mongo</module>
         <module>web</module>
     </modules>

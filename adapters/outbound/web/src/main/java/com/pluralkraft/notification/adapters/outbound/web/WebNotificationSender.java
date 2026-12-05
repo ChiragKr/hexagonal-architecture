@@ -28,11 +28,20 @@ public class WebNotificationSender implements NotificationSender {
     /**
      * Constructs a new WebNotificationSender with the specified endpoint URL.
      *
+     * @param restTemplate the HTTP client; pass one built from Spring Boot's {@code RestTemplateBuilder}
+     *                     so outbound calls are recorded as {@code http.client.requests} metrics
      * @param endpointUrl the base URL to send notifications to
+     * @throws IllegalArgumentException if restTemplate is null or endpointUrl is blank
      */
-    public WebNotificationSender(String endpointUrl) {
+    public WebNotificationSender(RestTemplate restTemplate, String endpointUrl) {
+        if (restTemplate == null) {
+            throw new IllegalArgumentException("restTemplate must not be null");
+        }
+        if (endpointUrl == null || endpointUrl.isBlank()) {
+            throw new IllegalArgumentException("endpointUrl must not be blank");
+        }
+        this.restTemplate = restTemplate;
         this.endpointUrl = endpointUrl;
-        this.restTemplate = new RestTemplate();
     }
 
     /**
