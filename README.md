@@ -3,7 +3,7 @@ This project demonstrates the core principles of Hexagonal Architecture (Ports a
 
 ![Hexagonal Architecture](docs/hexagonal-architecture.svg)
 
-Solid arrows show runtime call direction (orange: RetryNotificationService); compile-time (Maven) dependencies point inward to the ports. Dashed arrows are loops or stubs.
+Solid arrows show runtime call direction (orange: RetryNotificationService); compile-time (Maven) [dependencies point inward](docs/hexagonal-dependencies.svg) to the ports. Dashed arrows are loops or stubs.
 
 Dependency rule: adapters depend on ports; application depends only on ports and domain; domain depends on nothing.
 
