@@ -21,6 +21,8 @@ RetryNotificationService deliberately does not go through SendNotificationUseCas
 
 Arrow A → B: module A depends on module B. No adapter depends on another adapter, and nothing depends on bootstrap
 
+Folding the above diagram into a loop creates the [hexagonal dependencies](docs/hexagonal-dependencies.svg) layout
+
 > [!NOTE]
 > Unlike a single Maven module where the hexagon is enforced by package conventions, this app uses separate Maven modules: application physically cannot import an adapter class, and no adapter can import another adapter.
 
