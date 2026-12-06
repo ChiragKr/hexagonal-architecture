@@ -27,6 +27,7 @@ sequenceDiagram
     participant UC as RetryNotificationService
     participant Repo as DeliveryRepository (MongoDeliveryRepository)
     participant DB as MongoDB
+    participant Metrics as NotificationMetrics (MicrometerNotificationMetrics)
 
     Sched->>UC: retryFailedDeliveries()
     UC->>UC: claimToken = UUID.randomUUID()
@@ -40,6 +41,8 @@ sequenceDiagram
         DB-->>Repo: owned deliveries
     end
     Repo-->>UC: List of claimed Delivery
+    UC->>Metrics: deliveriesClaimed(claimed.size())
+    Note right of UC: Recorded on every run, including 0
 
     loop for each claimed Delivery
         UC->>UC: process(delivery, claimToken) (see 3.2)
@@ -59,6 +62,7 @@ sequenceDiagram
     participant Sender as NotificationSender (WebNotificationSender)
     participant DLQ as DeadLetterPort (KafkaDeadLetterAdapter)
     participant Repo as DeliveryRepository (MongoDeliveryRepository)
+    participant Metrics as NotificationMetrics (MicrometerNotificationMetrics)
 
     Note over UC: notification = Notification(delivery.notificationId, delivery.payload)
 
@@ -77,6 +81,7 @@ sequenceDiagram
         else normal Receipt
             Sender-->>UC: Receipt
         end
+        UC->>Metrics: deliveryAttempted(RETRY, SUCCESS or FAILURE)
 
         alt receipt.success
             UC->>Repo: completeRetryAttempt(id, claimToken, SUCCESS, retryCount)
@@ -94,22 +99,32 @@ sequenceDiagram
     DLQ->>DLQ: kafkaTemplate.send("notification.dlq", id, notification).get(sendTimeout)
     alt broker acknowledged
         DLQ-->>UC: void
+        UC->>Metrics: deadLetterPublished()
         UC->>Repo: completeRetryAttempt(id, claimToken, DEAD_LETTERED, retryCount)
         Note over UC: counted as deadLettered
     else IllegalStateException (failure, timeout, interrupt)
         DLQ--xUC: exception
         Note over UC: Error logged, keep FAILURE with exhausted retryCount so the next run retries the DLQ publish
+        UC->>Metrics: deadLetterPublishFailed()
         UC->>Repo: completeRetryAttempt(id, claimToken, FAILURE, retryCount)
         Note over UC: counted as failed
     end
 
     Note over Repo: completeRetryAttempt updates only if lockedBy = claimToken, sets status and retryCount, clears lockedBy and lockedUntil
     Repo-->>UC: true if applied, false if the claim expired (UC logs a warning, status still counted)
+    opt applied = false
+        UC->>Metrics: retryClaimLost()
+    end
 ```
 
 Notes:
 - The existing delivery record is updated in place (`completeRetryAttempt`), unlike `SendNotificationService`, which would create a new delivery and reset `retryCount`.
 - If the lease expires before `completeRetryAttempt`, another instance may re-claim the delivery and the late update is rejected (`false`), so a delivery may occasionally be retried twice (at-least-once semantics).
+- Metrics (all recorded through `NotificationMetrics`, which must never throw):
+  - `notifications.retry.claimed`: incremented by the claimed count on every run (3.1).
+  - `notifications.deliveries{attempt=retry,outcome=success|failure}`: one per actual send in the retries-remaining branch. Not recorded when the delivery is dead-lettered directly (retries already exhausted or null payload).
+  - `notifications.dead.letter{result=published|failed}`: one per DLQ publish attempt.
+  - `notifications.retry.claim.lost`: incremented when `completeRetryAttempt` returns `false`.
 - Delivery status lifecycle: `PENDING` -> `SUCCESS` or `FAILURE` -> (retries) -> `SUCCESS` or `DEAD_LETTERED`.
 
 > [!IMPORTANT]
